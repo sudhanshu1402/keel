@@ -7,7 +7,7 @@ Thanks for your interest. keel is a small, dependency-free codebase, so getting 
 ```bash
 git clone https://github.com/sudhanshu1402/keel.git
 cd keel
-npm install
+npm ci
 ```
 
 ## Develop
@@ -19,7 +19,13 @@ npm run test:watch  # watch mode
 npm run build       # emit dist/
 ```
 
-Try the runnable examples:
+## Trace a replay
+
+After building, run `node examples/review.mjs`. The [sample](examples/review.mjs) pauses for review, sends a signal, then checks that the handler reuses its saved result. Expect `paused -> completed | prepare calls: 1`. It uses the in-memory store and writes no report to disk.
+
+For a first contribution, change the sample decision to false and assert that the output is `discarded`. If you find a replay bug, add a regression under `tests/` with the smallest workflow that triggers it. Include the expected and observed step counts in your PR.
+
+Try the other runnable examples:
 
 ```bash
 npm run example:order              # durable crash/resume demo
