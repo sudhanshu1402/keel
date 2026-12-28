@@ -14,6 +14,8 @@ Your code charges a card, reserves stock, then ships. The process dies after the
 
 ![Run 1 runs charge and reserve, saves both, then the process dies before ship. Run 2 serves charge and reserve from disk and runs ship once, so the card is charged exactly once](https://raw.githubusercontent.com/sudhanshu1402/keel/main/assets/replay.svg)
 
+[Run Keel in the browser](https://sudhanshu1402.github.io/studio/#play) · [Reproduce 1,000 worker crashes](docs/CRASH-LAB.md)
+
 ## Quick start
 
 ```bash
