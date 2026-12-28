@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/sudhanshu1402/keel/main/assets/hero.svg" width="100%" alt="keel, as an 8-bit game: stage 1, the process dies right after the charge. Continue: charge and reserve replay, ship clears, the card is charged once. Durable execution for TypeScript, zero runtime dependencies." />
+<a href="https://sudhanshu1402.github.io/#demo/keel"><picture><source media="(max-width: 600px)" srcset="assets/hero-phone.svg"><img src="assets/hero.svg" width="100%" alt="keel · Can an order survive a crash? Try the interactive demo."></picture></a>
 
 [![CI](https://github.com/sudhanshu1402/keel/actions/workflows/ci.yml/badge.svg)](https://github.com/sudhanshu1402/keel/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/%40sudhanshu1402%2Fkeel.svg)](https://www.npmjs.com/package/@sudhanshu1402/keel) [![npm downloads](https://img.shields.io/npm/dm/%40sudhanshu1402%2Fkeel.svg)](https://www.npmjs.com/package/@sudhanshu1402/keel) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
 
