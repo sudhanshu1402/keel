@@ -6,7 +6,9 @@
 
 </div>
 
-Durable execution for TypeScript: crash-safe workflows replayed step by step from disk, with no server, no database cluster and no build step. Same idea as Temporal and Vercel Workflow, in a plain Node script.
+# Durable workflows in TypeScript
+
+A process dies halfway through a workflow. On restart, [the runtime](src/runtime.ts) reuses results saved on disk. A step that finished before its result was saved can run again. See [delivery guarantees](#delivery-guarantee) before adding external side effects.
 
 ![keel charges a card, crashes, then resumes and ships without charging again](demo/demo.gif)
 
