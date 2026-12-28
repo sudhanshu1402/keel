@@ -102,6 +102,12 @@ export interface Store {
  * `SqliteStore` implements it for cross-process workers sharing one database.
  */
 export interface ConcurrentStore extends Store {
+  /** Stores with fencing can bind worker writes to one lease. */
+  withLease?<T>(runId: string, owner: string, run: () => Promise<T>): Promise<T>;
+  /** Retrieve active candidates without loading the entire workflow history. */
+  runnableIds?(now: number): Promise<string[]>;
+  /** Renew only a current lease, never acquire a released one. */
+  renewClaim?(id: string, owner: string, leaseMs: number, now: number): Promise<boolean>;
   /**
    * Atomically take the execution lease on a run. Succeeds when the run has no
    * live lease (or the caller already holds it), setting an expiry at

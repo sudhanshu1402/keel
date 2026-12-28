@@ -111,11 +111,7 @@ function withTimeout<T>(
   });
 }
 
-let counter = 0;
-const defaultIdFactory = (): string => {
-  counter += 1;
-  return `run_${Date.now().toString(36)}_${counter.toString(36)}`;
-};
+const defaultIdFactory = (): string => `run_${randomUUID()}`;
 
 const isTerminalStatus = (status: RunStatus): boolean =>
   status === 'completed' || status === 'failed' || status === 'cancelled';

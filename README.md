@@ -6,7 +6,7 @@
 
 </div>
 
-Durable execution for TypeScript: crash-safe workflows replayed step by step from disk, with no server, no database cluster and no build step. Same idea as Temporal and Vercel Workflow, in a plain Node script.
+Resume a Node.js workflow after a crash. Keel saves completed steps and reuses their results on replay. Unfinished steps can run again, so send the same idempotency key on each attempt.
 
 ![keel charges a card, crashes, then resumes and ships without charging again](demo/demo.gif)
 
@@ -16,45 +16,50 @@ Your code charges a card, reserves stock, then ships. The process dies after the
 
 [Run Keel in the browser](https://sudhanshu1402.github.io/studio/#play) · [Reproduce 1,000 worker crashes](docs/CRASH-LAB.md)
 
-## Quick start
+## Run your first workflow
 
-```bash
+Use Node 20 or later. Save the example as `report.mjs` in an empty directory.
+
+```sh
 npm install @sudhanshu1402/keel
 ```
 
-```ts
+```js
+import assert from 'node:assert/strict';
 import { Keel, defineWorkflow } from '@sudhanshu1402/keel';
 
-const order = defineWorkflow<{ id: string }, { shipped: boolean }>(
-  'order',
-  async (ctx, input) => {
-    const charge = await ctx.step('charge', () => chargeCard(input.id));
-    await ctx.step('reserve', () => reserveInventory(input.id));
-    return ctx.step('ship', () => ship(input.id, charge));
-  },
-);
+let renders = 0;
+const report = defineWorkflow('report', async ctx => {
+  const csv = await ctx.step('render', () => {
+    renders++;
+    return 'item,quantity\npencil,3';
+  });
+  const approved = await ctx.waitForSignal('approved');
+  return approved ? csv : 'discarded';
+});
 
-const keel = new Keel(); // in-memory store by default
-const result = await keel.run(order, { id: 'A-1001' });
+const engine = new Keel();
+const waiting = await engine.run(report, {});
+assert.equal(waiting.status, 'paused');
+const finished = await engine.sendSignal(waiting.runId, 'approved', true);
+assert.equal(finished.status, 'completed');
+assert.equal(finished.output, 'item,quantity\npencil,3');
+assert.equal(renders, 1);
+console.log('Paused -> approved -> completed. Render calls:', renders);
 ```
 
-`ctx.step(name, fn)` runs `fn` once, persists the result under `name`, and on any later execution of the same run hands back the stored result without calling `fn`. That is the whole durability contract.
+Run `node report.mjs`. The export pauses for approval, then returns the file. The render count stays at one. Change `true` to `false` and the expected output to `'discarded'` to try rejection.
+
+## Choose a store
+
+- **MemoryStore** is the default for tests and short examples. State disappears when the process exits.
+- **FileStore** keeps a JSON file for one process at a time. [Run the restart example](examples/order-workflow.ts).
+- **SqliteStore** supports local worker processes sharing one database. [Worker guide](docs/GUIDE.md).
+- **PostgresStore** is a [v2 source preview](docs/POSTGRES.md), separate from npm 1.0.2. Bring your own pool.
 
 ## Surviving a restart
 
-```ts
-import { Keel, FileStore, defineWorkflow } from '@sudhanshu1402/keel';
-
-const keel = new Keel({ store: new FileStore('keel-data/orders.json') });
-const result = await keel.run(order, { id: 'A-1001' });
-// ...process crashes after the charge step...
-
-// new process, workflow registered:
-keel.register(order);
-await keel.resume(result.runId);   // charge replays from disk, card not charged twice
-```
-
-Runnable version in [examples/order-workflow.ts](examples/order-workflow.ts). Reordering or renaming steps between runs is caught by a divergence guard.
+Use a persistent store and register the same workflow in the new process. Save the run ID before a worker starts by calling `enqueue`. After a crash, a replacement worker can claim an expired lease. [Follow a full export](docs/CRASH-LAB.md) or [measure the wait](bench/lease.mjs).
 
 ## Dashboard
 
@@ -67,7 +72,7 @@ A zero-dependency `node:http` server over the same store your app writes: run li
 
 ## Delivery guarantee
 
-**At-least-once**, like every durable engine. A `completed` step never re-runs; a step whose side effect landed before the result was persisted does, so keep side effects idempotent. Every step gets a stable `idempotencyKey` (default `"<runId>:<stepName>"`) as `helpers.idempotencyKey`. Use `ctx.now()`, `ctx.random()`, `ctx.uuid()` so they replay the same value. Detail in [LIMITATIONS.md](docs/LIMITATIONS.md).
+**At-least-once**. A `completed` step never re-runs; a step whose side effect landed before the result was persisted does, so keep side effects idempotent. Every step gets a stable `idempotencyKey` (default `"<runId>:<stepName>"`) as `helpers.idempotencyKey`. Use `ctx.now()`, `ctx.random()`, `ctx.uuid()` so they replay the same value. Detail in [LIMITATIONS.md](docs/LIMITATIONS.md).
 
 | | keel | Vercel Workflow | Temporal |
 |---|---|---|---|

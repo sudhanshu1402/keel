@@ -32,6 +32,12 @@ npm run example:order              # durable crash/resume demo
 npm run example:agent -- "topic" --mock   # durable LLM agent (no Ollama needed)
 ```
 
+## Reproduce a worker issue
+
+Run `node examples/quickstart.mjs` after the build. The README sample is checked against this file. For a lease issue include the store, number of workers, lease duration, renewal interval and the order of operations. Keep all data synthetic.
+
+Use `node bench/lease.mjs` to reproduce the in-memory timing example. The [PostgreSQL preview](docs/POSTGRES.md) has a separate opt-in integration test. The default suite needs no external service.
+
 ## Ground rules
 
 - **Zero runtime dependencies in the core.** The engine, stores, retry, and providers must not add production deps. Dev dependencies are fine.
