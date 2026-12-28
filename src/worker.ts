@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import type { Keel } from './runtime.js';
 import type { ConcurrentStore } from './store/types.js';
 
 export interface WorkerOptions {
-  /** Stable identity for this worker; defaults to a random-ish id. */
+  /** Identity for this worker. Defaults to a random UUID with a worker prefix. */
   workerId?: string;
   /** Max runs executed in parallel per tick. Defaults to 1. */
   concurrency?: number;
@@ -27,14 +28,10 @@ export interface WorkerOptions {
   onError?: (err: unknown) => void;
 }
 
-let workerCounter = 0;
-
 /**
  * Executes enqueued runs from a shared `ConcurrentStore`. Many workers can poll
- * the same store; lease-based claiming guarantees no run is executed by two
- * workers at once, and an expired lease (a crashed worker) is reclaimed by the
- * next poller. Picks up freshly enqueued runs, durable timers that are due, and
- * runs orphaned by a crashed worker.
+ * the same store; leases coordinate healthy workers, and an expired lease
+ * from a crashed worker can be reclaimed on the next poll.
  */
 export class Worker {
   private timer?: ReturnType<typeof setInterval>;
@@ -52,8 +49,7 @@ export class Worker {
     private readonly store: ConcurrentStore,
     opts: WorkerOptions = {},
   ) {
-    workerCounter += 1;
-    this.workerId = opts.workerId ?? `worker_${workerCounter}`;
+    this.workerId = opts.workerId ?? `worker_${randomUUID()}`;
     this.concurrency = Math.max(1, opts.concurrency ?? 1);
     this.leaseMs = opts.leaseMs ?? 30_000;
     this.renewMs = Math.max(1, opts.renewMs ?? Math.floor(this.leaseMs / 3));
@@ -105,6 +101,7 @@ export class Worker {
 
   private async findCandidates(): Promise<string[]> {
     const now = this.now();
+    if (this.store.runnableIds) return this.store.runnableIds(now);
     const ids = new Set<string>();
     for (const run of await this.store.listRuns()) {
       if (run.status === 'queued') {
@@ -125,26 +122,17 @@ export class Worker {
   }
 
   private async claimAndRun(runId: string): Promise<boolean> {
-    const claimed = await this.store.claimRun(
-      runId,
-      this.workerId,
-      this.leaseMs,
-      this.now(),
-    );
+    const owner = this.store.withLease ? this.workerId + '/' + randomUUID() : this.workerId;
+    const claimed = await this.store.claimRun(runId, owner, this.leaseMs, this.now());
     if (!claimed) return false;
-    // Keep the lease alive for the duration of the run. Re-claiming as the same
-    // owner extends the expiry, so a run that takes longer than `leaseMs` is not
-    // reclaimed and re-executed by another worker. The `renewing` guard stops a
-    // heartbeat callback that was already queued before clearInterval from
-    // re-extending the lease after we release it.
-    let renewing = true;
+    const renew = this.store.renewClaim ?? this.store.claimRun;
+    let pending: Promise<void> | undefined;
     const heartbeat = setInterval(() => {
-      if (!renewing) return;
-      // A failed renewal only means the lease lapses and another worker may
-      // reclaim the run. That is recoverable; crashing the process is not.
-      this.store
-        .claimRun(runId, this.workerId, this.leaseMs, this.now())
-        .catch(this.onError);
+      if (pending) return;
+      pending = renew.call(this.store, runId, owner, this.leaseMs, this.now())
+        .then(held => { if (!held) clearInterval(heartbeat); })
+        .catch(this.onError)
+        .finally(() => { pending = undefined; });
     }, this.renewMs);
     heartbeat.unref?.();
     try {
@@ -159,15 +147,17 @@ export class Worker {
       ) {
         return false;
       }
-      await this.keel.resume(runId);
+      const execute = () => this.keel.resume(runId);
+      if (this.store.withLease) await this.store.withLease(runId, owner, execute);
+      else await execute();
       return true;
     } catch {
       // resume records failure/divergence on the run; keep this worker alive.
       return false;
     } finally {
-      renewing = false;
       clearInterval(heartbeat);
-      await this.store.releaseClaim(runId, this.workerId);
+      await pending;
+      await this.store.releaseClaim(runId, owner);
     }
   }
 }
