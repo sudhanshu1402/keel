@@ -33,7 +33,7 @@ jobs:
       - name: Coverage
         if: matrix.node-version == '22.x'
         run: |
-          npm i -D --no-save @vitest/coverage-v8@^4.1.11
+          npm i -D --no-save "@vitest/coverage-v8@$(node -p 'require("vitest/package.json").version')"
           npx vitest run --coverage
       - name: Upload coverage report
         if: matrix.node-version == '22.x'
